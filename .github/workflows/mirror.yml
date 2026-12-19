@@ -2,7 +2,10 @@
 # Gebruikers downloaden daaruit (snel via GitHub's CDN, zonder eigen abuse.ch-sleutel).
 #
 # Eenmalig instellen: Settings → Secrets and variables → Actions → New repository secret
-#   Naam: ABUSECH_AUTH_KEY   Waarde: je sleutel van https://auth.abuse.ch/
+#   Naam: ABUSECH_AUTH_KEY     Waarde: je sleutel van https://auth.abuse.ch/
+#   Naam: MIRROR_SIGNING_KEY   Waarde: de privésleutel (PEM) van "bscan mirror-keygen"
+# Clients accepteren alleen een manifest met een geldige handtekening van een sleutel uit
+# src/BetterScan.Core/Updates/mirror-signing-keys.pem.
 name: Database-mirror bijwerken
 
 on:
@@ -36,11 +39,15 @@ jobs:
       - name: Mirror bouwen
         env:
           ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
+          MIRROR_SIGNING_KEY: ${{ secrets.MIRROR_SIGNING_KEY }}
         shell: pwsh
         run: |
           $cliArgs = @("build-mirror", "out", "--base", "https://github.com/${{ github.repository }}/releases/download/mirror/manifest.json")
           if ("${{ inputs.full }}" -eq "true") { $cliArgs += "--full" }
           dotnet run --project src/BetterScan.Cli -c Release -- @cliArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Nogmaals controleren zoals de client het doet, voordat er iets wordt gepubliceerd
+          dotnet run --project src/BetterScan.Cli -c Release --no-build -- mirror-verify out/manifest.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Release "mirror" bijwerken
@@ -51,6 +58,8 @@ jobs:
           gh release view mirror >/dev/null 2>&1 || \
             gh release create mirror --title "Database-mirror" --latest=false \
               --notes "Automatisch bijgewerkt door de workflow 'Database-mirror bijwerken'. Bevat MalwareBazaar-hashes (CC0, abuse.ch) en voorgecompileerde signature-base YARA-regels (Detection Rule License 1.1, Florian Roth)."
-          # Eerst de data, het manifest als laatste: clients zien zo nooit een manifest zonder bijbehorende bestanden
+          # Eerst de data, dan handtekening en manifest direct na elkaar: clients zien zo nooit een
+          # manifest zonder bijbehorende bestanden. Haalt een client precies tussen die twee de
+          # oude handtekening op, dan weigert hij één keer en lukt het bij de volgende poging.
           gh release upload mirror out/hashes-full.bin out/hashes-delta.bin out/rules.yarc --clobber
-          gh release upload mirror out/manifest.json --clobber
+          gh release upload mirror out/manifest.json.sig out/manifest.json --clobber

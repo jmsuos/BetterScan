@@ -23,13 +23,14 @@ switch (cmd)
     }
     case "build-mirror":
     {
-        // Voor de GitHub Action: bscan build-mirror <uitvoermap> [--base <vorige manifest-url>] [--full]
+        // Voor de GitHub Action: bscan build-mirror <uitvoermap> [--base <vorige manifest-url>] [--full] [--unsigned]
+        // De privésleutel voor de handtekening komt uit de omgevingsvariabele MIRROR_SIGNING_KEY.
         var outDir = args.Length > 1 && !args[1].StartsWith("--") ? Path.GetFullPath(args[1]) : Path.GetFullPath("mirror-out");
         var bi = Array.IndexOf(args, "--base");
         var baseUrl = bi >= 0 && bi + 1 < args.Length ? args[bi + 1] : null;
         try
         {
-            await MirrorBuilder.BuildAsync(outDir, baseUrl, args.Contains("--full"), Console.WriteLine, cts.Token);
+            await MirrorBuilder.BuildAsync(outDir, baseUrl, args.Contains("--full"), args.Contains("--unsigned"), Console.WriteLine, cts.Token);
             return 0;
         }
         catch (Exception ex)
@@ -37,6 +38,45 @@ switch (cmd)
             Console.Error.WriteLine("FOUT: " + ex.Message);
             return 1;
         }
+    }
+    case "mirror-sign":
+    {
+        // bscan mirror-sign <manifest.json>: (opnieuw) ondertekenen met MIRROR_SIGNING_KEY
+        try
+        {
+            var path = args.Length > 1 ? Path.GetFullPath(args[1]) : throw new ArgumentException("Geef het pad naar manifest.json op.");
+            MirrorBuilder.SignManifest(path, MirrorBuilder.RequireSigningKey(), Console.WriteLine);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("FOUT: " + ex.Message);
+            return 1;
+        }
+    }
+    case "mirror-verify":
+    {
+        // bscan mirror-verify <manifest.json>: controleert manifest.json.sig zoals de client dat doet
+        if (args.Length < 2) { Console.Error.WriteLine("Geef het pad naar manifest.json op."); return 2; }
+        var path = Path.GetFullPath(args[1]);
+        var sigPath = path + MirrorSignature.SignatureSuffix;
+        var ok = File.Exists(path) && File.Exists(sigPath) && MirrorSignature.Verify(File.ReadAllBytes(path), File.ReadAllText(sigPath));
+        Console.WriteLine(ok ? "Handtekening geldig." : "Handtekening ONGELDIG of ontbreekt.");
+        return ok ? 0 : 1;
+    }
+    case "mirror-keygen":
+    {
+        // bscan mirror-keygen <privésleutel.pem>: nieuw sleutelpaar. De publieke sleutel komt in
+        // src/BetterScan.Core/Updates/mirror-signing-keys.pem, de privésleutel in het secret MIRROR_SIGNING_KEY.
+        if (args.Length < 2) { Console.Error.WriteLine("Geef een bestandsnaam voor de privésleutel op."); return 2; }
+        var path = Path.GetFullPath(args[1]);
+        if (File.Exists(path)) { Console.Error.WriteLine("Bestaat al: " + path); return 1; }
+        var (priv, pub) = MirrorSignature.GenerateKey();
+        File.WriteAllText(path, priv + "\n");
+        Console.WriteLine("Privésleutel opgeslagen in " + path + " (deel deze met niemand).");
+        Console.WriteLine("Publieke sleutel:");
+        Console.WriteLine(pub);
+        return 0;
     }
     case "status":
         Console.WriteLine($"Data:      {AppPaths.Root}");

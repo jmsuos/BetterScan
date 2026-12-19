@@ -29,6 +29,12 @@ public sealed class AppSettings
     public string? MirrorDeltaSha { get; set; }
     public string? MirrorYaraSha { get; set; }
 
+    /// <summary>Datum van het laatst geaccepteerde manifest; oudere manifesten worden geweigerd.</summary>
+    public DateTime? MirrorGenerated { get; set; }
+
+    /// <summary>Optioneel: extra vertrouwde publieke sleutel (PEM) voor een eigen mirror.</summary>
+    public string? MirrorPublicKey { get; set; }
+
     public string? AbuseChAuthKey { get; set; }
     public int HashCount { get; set; }
     public DateTime? HashesUpdated { get; set; }

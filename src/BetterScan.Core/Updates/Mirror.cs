@@ -39,10 +39,12 @@ public static class MirrorBuilder
 {
     private const int FullRebuildDays = 7;
 
-    public static async Task BuildAsync(string outDir, string? previousManifestUrl, bool forceFull, Action<string> log, CancellationToken ct)
+    public static async Task BuildAsync(string outDir, string? previousManifestUrl, bool forceFull, bool unsigned, Action<string> log, CancellationToken ct)
     {
         var key = Environment.GetEnvironmentVariable("ABUSECH_AUTH_KEY")?.Trim();
         if (string.IsNullOrEmpty(key)) throw new InvalidOperationException("Omgevingsvariabele ABUSECH_AUTH_KEY ontbreekt.");
+        // Vooraf controleren, zodat een ontbrekende sleutel niet pas na een uur downloaden opvalt
+        var signingKey = unsigned ? null : RequireSigningKey();
         Directory.CreateDirectory(outDir);
 
         var settings = new AppSettings { AbuseChAuthKey = key, MirrorUrl = null };
@@ -114,8 +116,39 @@ public static class MirrorBuilder
         manifest.YaraSize = new FileInfo(yaraOut).Length;
         manifest.YaraSha256 = FileTypes.Sha256(yaraOut);
 
-        Json.Save(Path.Combine(outDir, MirrorManifest.ManifestFile), manifest);
+        var manifestPath = Path.Combine(outDir, MirrorManifest.ManifestFile);
+        Json.Save(manifestPath, manifest);
+        if (signingKey != null) SignManifest(manifestPath, signingKey, log);
+        else log("LET OP: manifest niet ondertekend (--unsigned). Clients weigeren deze mirror.");
         log($"Mirror klaar in {outDir} (YARA {manifest.YaraVersion}, {manifest.YaraRuleFiles} regelbestanden).");
+    }
+
+    /// <summary>
+    /// Leest de privésleutel uit MIRROR_SIGNING_KEY en controleert dat de bijbehorende publieke sleutel
+    /// in de app staat. Anders zouden clients de mirror weigeren.
+    /// </summary>
+    public static string RequireSigningKey()
+    {
+        var pem = Environment.GetEnvironmentVariable(MirrorSignature.SigningKeyEnv)?.Trim();
+        if (string.IsNullOrEmpty(pem))
+            throw new InvalidOperationException($"Omgevingsvariabele {MirrorSignature.SigningKeyEnv} ontbreekt (of gebruik --unsigned voor een lokale test).");
+        var pub = MirrorSignature.PublicKeyOf(pem);
+        if (!MirrorSignature.TrustedKeys.Any(k => Normalize(k) == Normalize(pub)))
+            throw new InvalidOperationException("De publieke sleutel bij " + MirrorSignature.SigningKeyEnv + " staat niet in mirror-signing-keys.pem: clients zouden deze mirror weigeren.");
+        return pem;
+
+        static string Normalize(string k) => string.Concat(k.Where(c => !char.IsWhiteSpace(c)));
+    }
+
+    /// <summary>Schrijft manifest.json.sig naast het manifest en controleert hem met de code van de client.</summary>
+    public static void SignManifest(string manifestPath, string privateKeyPem, Action<string> log)
+    {
+        var bytes = File.ReadAllBytes(manifestPath);
+        var sig = MirrorSignature.Sign(bytes, privateKeyPem);
+        if (!MirrorSignature.Verify(bytes, sig))
+            throw new InvalidOperationException("Zojuist gemaakte handtekening wordt door de client niet geaccepteerd.");
+        File.WriteAllText(manifestPath + MirrorSignature.SignatureSuffix, sig + "\n");
+        log("Manifest ondertekend.");
     }
 
     private static bool IsOld(string fullId) =>

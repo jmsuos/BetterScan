@@ -64,7 +64,7 @@ Geen service, geen tray-icoon, geen autostart, geen automatische updater. Venste
 <td valign="top">
 
 ### 🔓 Geen account nodig
-Hashes en YARA-regels komen van de eigen mirror, die dagelijks wordt bijgewerkt. Een abuse.ch-sleutel is alleen een terugval.
+Hashes en YARA-regels komen van de eigen, ondertekende mirror, die dagelijks wordt bijgewerkt. Een abuse.ch-sleutel is alleen een terugval.
 
 </td>
 <td valign="top">
@@ -188,15 +188,20 @@ De workflow `.github/workflows/mirror.yml` draait dagelijks en zet de release `m
 | Bestand | Inhoud |
 |---|---|
 | `manifest.json` | versies, aantallen, SHA256 en grootte van elk bestand |
+| `manifest.json.sig` | ECDSA P-256-handtekening op het manifest |
 | `hashes-full.bin` | alle MalwareBazaar-SHA256's (wekelijks volledig vernieuwd) |
 | `hashes-delta.bin` | hashes die sinds de laatste volledige versie zijn bijgekomen |
 | `rules.yarc` | signature-base YARA-regels, voorgecompileerd voor de YARA-versie in het manifest |
 
-Eenmalig: zet je abuse.ch-sleutel als repository-secret `ABUSECH_AUTH_KEY`, en start de workflow één keer handmatig (Actions → *Database-mirror bijwerken* → *Run workflow*). Lokaal bouwen kan ook:
+Eenmalig: zet je abuse.ch-sleutel als repository-secret `ABUSECH_AUTH_KEY` en de privésleutel voor de handtekening als `MIRROR_SIGNING_KEY`. Start daarna de workflow één keer handmatig (Actions → *Database-mirror bijwerken* → *Run workflow*). Lokaal bouwen kan ook:
 
 ```powershell
-$env:ABUSECH_AUTH_KEY = "..."; bscan build-mirror out --full
+$env:ABUSECH_AUTH_KEY = "..."; $env:MIRROR_SIGNING_KEY = Get-Content -Raw sleutel.pem
+bscan build-mirror out --full     # --unsigned voor een test zonder sleutel
+bscan mirror-verify out\manifest.json
 ```
+
+**Handtekening.** De client accepteert alleen een manifest met een geldige handtekening van een sleutel uit [`mirror-signing-keys.pem`](src/BetterScan.Core/Updates/mirror-signing-keys.pem), die in de app is ingebakken. Omdat het manifest de SHA256 van elk bestand bevat, dekt die ene handtekening de hele mirror: wie de GitHub Release overneemt, kan geen eigen hashes of YARA-regels verspreiden. Een ouder manifest dan het laatst geziene wordt ook geweigerd. Een nieuw sleutelpaar maak je met `bscan mirror-keygen sleutel.pem`. Bij een eigen mirror kun je de publieke sleutel als `MirrorPublicKey` in `settings.json` zetten.
 
 De client controleert elk bestand op grootte en SHA256 en valt bij problemen terug op abuse.ch (als er een sleutel is). ClamAV-databases staan bewust niet op de mirror: Cisco staat publieke mirrors niet toe.
 

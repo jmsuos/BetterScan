@@ -519,21 +519,51 @@ public sealed class UpdateManager : IDisposable
         if (_manifestFetched) return _manifest;
         _manifestFetched = true;
         if (!HasMirror) return null;
-        _manifest = await TryGetManifestAsync(_s.MirrorUrl!, ct);
+        var m = await TryGetManifestAsync(_s.MirrorUrl!, ct);
+
+        // Geen oudere (wel echt ondertekende) versie accepteren dan we al eens hebben gezien:
+        // anders kan iemand een verouderde database terugzetten.
+        if (m != null && _s.MirrorGenerated is { } seen && m.Generated < seen)
+        {
+            _log($"  Mirror-manifest is ouder dan het vorige ({m.Generated:u} < {seen:u}) en wordt geweigerd.");
+            m = null;
+        }
+        if (m != null) _s.MirrorGenerated = m.Generated;
+        _manifest = m;
         return _manifest;
     }
 
+    /// <summary>Haalt manifest en handtekening op. Null als een van beide ontbreekt of de handtekening niet klopt.</summary>
     internal async Task<MirrorManifest?> TryGetManifestAsync(string url, CancellationToken ct)
     {
         try
         {
-            using var resp = await _http.GetAsync(url, ct);
-            if (!resp.IsSuccessStatusCode)
+            byte[] bytes;
+            using (var resp = await _http.GetAsync(url, ct))
             {
-                _log($"  Mirror-manifest niet beschikbaar (HTTP {(int)resp.StatusCode}).");
+                if (!resp.IsSuccessStatusCode)
+                {
+                    _log($"  Mirror-manifest niet beschikbaar (HTTP {(int)resp.StatusCode}).");
+                    return null;
+                }
+                bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+            }
+            string? sig = null;
+            using (var resp = await _http.GetAsync(url + MirrorSignature.SignatureSuffix, ct))
+            {
+                if (resp.IsSuccessStatusCode) sig = await resp.Content.ReadAsStringAsync(ct);
+            }
+            if (sig == null)
+            {
+                _log("  Mirror-manifest is niet ondertekend en wordt geweigerd.");
                 return null;
             }
-            var m = JsonSerializer.Deserialize<MirrorManifest>(await resp.Content.ReadAsStringAsync(ct), Json.Options);
+            if (!MirrorSignature.Verify(bytes, sig, _s.MirrorPublicKey))
+            {
+                _log("  Handtekening van het mirror-manifest klopt niet; mirror wordt geweigerd (werd hij net bijgewerkt? probeer het zo opnieuw).");
+                return null;
+            }
+            var m = JsonSerializer.Deserialize<MirrorManifest>(bytes, Json.Options);
             return m?.Format == MirrorManifest.CurrentFormat ? m : null;
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException && !ct.IsCancellationRequested)

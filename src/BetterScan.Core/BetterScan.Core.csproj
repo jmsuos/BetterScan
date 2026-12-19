@@ -8,4 +8,9 @@
     <RootNamespace>BetterScan.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Vertrouwde publieke sleutels voor de handtekening op het mirror-manifest -->
+    <EmbeddedResource Include="Updates\mirror-signing-keys.pem" LogicalName="mirror-signing-keys.pem" />
+  </ItemGroup>
+
 </Project>
