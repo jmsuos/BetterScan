@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="branding/BetterScan-banner.jpg" alt="BetterScan" width="100%">
+<img src="docs/readme/logo.png" alt="BetterScan" width="200">
 
 # BetterScan
 
@@ -76,6 +76,10 @@ Hashes and YARA rules come from BetterScan's own signed mirror, updated daily. A
 </tr>
 </table>
 
+<p align="center">
+  <img src="docs/readme/screenshot.png" alt="BetterScan: the dashboard with the detection engines" width="100%">
+</p>
+
 ## 📦 Download
 
 | Platform | File |
@@ -99,6 +103,10 @@ Both are on the [Releases](https://github.com/jmsuos/BetterScan/releases/latest)
 > Updates only happen when you press the button. There is no automatic updater.
 
 ## 🧭 Features
+
+<p align="center">
+  <img src="docs/readme/banner-wide.jpg" alt="" width="100%">
+</p>
 
 ### 🧬 Engines
 
@@ -248,6 +256,10 @@ BetterScan is released under the **MIT license**. See [`LICENSE`](LICENSE) for t
 
 ## 🇳🇱 Nederlands
 
+<p align="center">
+  <img src="docs/readme/banner.jpg" alt="" width="100%">
+</p>
+
 **BetterScan** is een on-demand malwarescanner voor Windows 10/11, opgezet zoals Malwarebytes. Geen licentie, abonnement, service, tray-icoon of autostart: hij draait alleen zolang jij het venster open hebt. Hij combineert MalwareBazaar-hashes, YARA, ClamAV en eigen heuristiek, en controleert ook opstartitems, geplande taken, browserextensies, het hosts-bestand en Defender-uitsluitingen.
 
 ### 📦 Downloaden
@@ -270,7 +282,7 @@ Op de commandoregel doet `bscan` hetzelfde: `bscan update`, `bscan quick`, `bsca
 
 <br>
 
-<img src="branding/BetterScan-logo.png" alt="" width="64">
+<img src="docs/readme/logo.png" alt="" width="64">
 
 <sub>Copyright © 2026 J.M. Suos · [MIT license](LICENSE)</sub>
 
