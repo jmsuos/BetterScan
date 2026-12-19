@@ -27,6 +27,14 @@ UninstallDisplayIcon={app}\BetterScan.exe
 UninstallDisplayName=BetterScan
 SetupIconFile=..\src\BetterScan.App\Assets\app.ico
 OutputDir=..\out
+VersionInfoProductName=BetterScan
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
+VersionInfoCompany=BetterScan
+VersionInfoCopyright=Copyright (c) 2026 J.M. Suos - MIT License
+VersionInfoDescription=BetterScan installer
+LicenseFile=..\LICENSE
+InfoBeforeFile=..\PRIVACY.md
 OutputBaseFilename=BetterScan-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
@@ -51,6 +59,8 @@ Name: "clipath"; Description: "Opdrachtregelprogramma 'bscan' aan PATH toevoegen
 Source: "{#SourceDir}\BetterScan.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\bscan.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; DestName: "LEESMIJ.md"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\PRIVACY.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\BetterScan"; Filename: "{app}\BetterScan.exe"

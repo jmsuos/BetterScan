@@ -2,6 +2,8 @@
 
 On-demand malwarescanner voor Windows, opgezet zoals Malwarebytes maar zonder licentie, abonnement, service, tray-icoon of autostart. Hij draait alleen zolang jij het venster open hebt. Sluit je hem, dan stopt alles, inclusief de hulpprogramma's.
 
+[Code signing policy](CODE_SIGNING.md) · [Privacy](PRIVACY.md) · [MIT-licentie](LICENSE)
+
 
 ## Installeren
 

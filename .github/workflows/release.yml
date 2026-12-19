@@ -1,18 +1,34 @@
 # Bouwt een release met installer zodra je een versietag pusht:
 #   git tag v1.0.1; git push origin v1.0.1
+#
+# Ondertekening via SignPath gebeurt automatisch zodra deze zijn ingesteld
+# (Settings → Secrets and variables → Actions):
+#   secret   SIGNPATH_API_TOKEN
+#   variable SIGNPATH_ORGANIZATION_ID
+#   variable SIGNPATH_PROJECT_SLUG          (standaard: betterscan)
+#   variable SIGNPATH_SIGNING_POLICY_SLUG   (standaard: release-signing)
+# Zonder die instellingen wordt een niet-ondertekende release gemaakt.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Proefrun: versienummer (bouwt alles, maakt géén release)"
+        default: "0.0.1"
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   release:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
+    env:
+      SIGN: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,8 +40,10 @@ jobs:
         id: v
         shell: pwsh
         run: |
-          $v = "${{ github.ref_name }}".TrimStart("v")
+          $v = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}".TrimStart("v") }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Versie moet de vorm 1.2.3 hebben (was $v)" }
           "version=$v" >> $env:GITHUB_OUTPUT
+          "Ondertekenen: $env:SIGN"
 
       # Self-contained: gebruikers hoeven geen .NET te installeren
       - name: Publiceren
@@ -39,25 +57,104 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet publish src/BetterScan.Cli/BetterScan.Cli.csproj @common
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem publish
+          New-Item -ItemType Directory exes | Out-Null
+          Copy-Item publish\BetterScan.exe, publish\bscan.exe exes\
+          (Get-Item exes\BetterScan.exe).VersionInfo | Format-List ProductName, ProductVersion
+
+      # ---- Programma's ondertekenen ----
+      - name: Programma's uploaden (ongetekend)
+        if: env.SIGN == 'true'
+        id: upload-exes
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exes
+          path: exes/*.exe
+
+      - name: Programma's ondertekenen (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'betterscan' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: exes
+          github-artifact-id: ${{ steps.upload-exes.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.v.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-exes
 
       - name: Installer bouwen
         shell: pwsh
         run: |
+          if ($env:SIGN -eq 'true') { Copy-Item signed-exes\*.exe exes\ -Force }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
-          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" "/DSourceDir=..\publish" installer\BetterScan.iss
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" "/DSourceDir=..\exes" installer\BetterScan.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Compress-Archive publish\BetterScan.exe, publish\bscan.exe "out\BetterScan-${{ steps.v.outputs.version }}-portable.zip"
+
+      # ---- Installer ondertekenen ----
+      - name: Installer uploaden (ongetekend)
+        if: env.SIGN == 'true'
+        id: upload-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer
+          path: out/BetterScan-Setup-*.exe
+
+      - name: Installer ondertekenen (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'betterscan' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.v.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+
+      - name: Handtekeningen controleren en pakket maken
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          if ($env:SIGN -eq 'true') { Copy-Item signed-installer\*.exe out\ -Force }
+          foreach ($f in @("exes\BetterScan.exe", "exes\bscan.exe", "out\BetterScan-Setup-$v.exe")) {
+            $sig = Get-AuthenticodeSignature $f
+            "{0}: {1} {2}" -f $f, $sig.Status, $sig.SignerCertificate.Subject
+            if ($env:SIGN -eq 'true' -and $sig.Status -ne 'Valid') { throw "$f is niet geldig ondertekend" }
+          }
+          Copy-Item LICENSE, PRIVACY.md, CODE_SIGNING.md exes\
+          Compress-Archive exes\* "out\BetterScan-$v-portable.zip"
           $files = @(Get-ChildItem out -File)
           $files | ForEach-Object { "{0}  {1:N1} MB  {2}" -f $_.Name, ($_.Length / 1MB), (Get-FileHash $_.FullName).Hash } | Tee-Object out\SHA256SUMS.txt
 
+      - name: Proefrun-resultaat bewaren
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: proefrun-${{ steps.v.outputs.version }}
+          path: out/*
+          retention-days: 3
+
       - name: Release aanmaken
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           v="${{ steps.v.outputs.version }}"
+          if [ "$SIGN" = "true" ]; then
+            signnote="De programma's en de installer zijn digitaal ondertekend. Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)."
+          else
+            signnote="Windows SmartScreen kan waarschuwen omdat deze versie niet digitaal ondertekend is: kies *Meer informatie → Toch uitvoeren*."
+          fi
           cat > notes.md <<EOF
           ## BetterScan $v
 
@@ -68,7 +165,9 @@ jobs:
 
           Na de eerste start: klik op **Databases bijwerken** (een paar seconden).
 
-          > Windows SmartScreen kan waarschuwen omdat de installer niet digitaal ondertekend is: kies *Meer informatie → Toch uitvoeren*.
+          > $signnote
           > Controleer de download eventueel met de SHA256-waarden in \`SHA256SUMS.txt\`.
+
+          [Code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING.md) · [Privacy](https://github.com/${{ github.repository }}/blob/main/PRIVACY.md)
           EOF
           gh release create "${{ github.ref_name }}" out/* --title "BetterScan $v" --notes-file notes.md --latest
