@@ -1,0 +1,74 @@
+# Bouwt een release met installer zodra je een versietag pusht:
+#   git tag v1.0.1; git push origin v1.0.1
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Versie bepalen
+        id: v
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      # Self-contained: gebruikers hoeven geen .NET te installeren
+      - name: Publiceren
+        shell: pwsh
+        run: |
+          $common = @("-c", "Release", "-r", "win-x64", "--self-contained", "true", "-o", "publish",
+                      "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true",
+                      "-p:EnableCompressionInSingleFile=true", "-p:DebugType=none",
+                      "-p:Version=${{ steps.v.outputs.version }}")
+          dotnet publish src/BetterScan.App/BetterScan.App.csproj @common
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/BetterScan.Cli/BetterScan.Cli.csproj @common
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem publish
+
+      - name: Installer bouwen
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+          & $iscc "/DAppVersion=${{ steps.v.outputs.version }}" "/DSourceDir=..\publish" installer\BetterScan.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive publish\BetterScan.exe, publish\bscan.exe "out\BetterScan-${{ steps.v.outputs.version }}-portable.zip"
+          $files = @(Get-ChildItem out -File)
+          $files | ForEach-Object { "{0}  {1:N1} MB  {2}" -f $_.Name, ($_.Length / 1MB), (Get-FileHash $_.FullName).Hash } | Tee-Object out\SHA256SUMS.txt
+
+      - name: Release aanmaken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          cat > notes.md <<EOF
+          ## BetterScan $v
+
+          On-demand malwarescanner voor Windows 10/11 (64-bit). Geen licentie, geen account, en niets dat op de achtergrond blijft draaien.
+
+          **Installeren:** download \`BetterScan-Setup-$v.exe\` en voer hem uit.
+          **Zonder installatie:** pak \`BetterScan-$v-portable.zip\` uit en start \`BetterScan.exe\`.
+
+          Na de eerste start: klik op **Databases bijwerken** (een paar seconden).
+
+          > Windows SmartScreen kan waarschuwen omdat de installer niet digitaal ondertekend is: kies *Meer informatie → Toch uitvoeren*.
+          > Controleer de download eventueel met de SHA256-waarden in \`SHA256SUMS.txt\`.
+          EOF
+          gh release create "${{ github.ref_name }}" out/* --title "BetterScan $v" --notes-file notes.md --latest

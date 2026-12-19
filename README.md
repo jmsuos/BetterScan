@@ -2,6 +2,13 @@
 
 On-demand malwarescanner voor Windows, opgezet zoals Malwarebytes maar zonder licentie, abonnement, service, tray-icoon of autostart. Hij draait alleen zolang jij het venster open hebt. Sluit je hem, dan stopt alles, inclusief de hulpprogramma's.
 
+
+## Installeren
+
+Download de nieuwste `BetterScan-Setup-x.y.z.exe` van [Releases](https://github.com/jmsuos/betterscan/releases/latest) en voer hem uit, of neem de portable zip. .NET hoeft niet geïnstalleerd te zijn. De installer zet niets in autostart en installeert geen service; bij verwijderen kun je kiezen of databases en quarantaine ook weg moeten.
+
+Nieuwe versie uitbrengen: `git tag v1.0.1; git push origin v1.0.1`. De workflow `release.yml` bouwt dan de installer en maakt de release aan.
+
 ## Wat hij doet
 
 | Onderdeel | Hoe |
