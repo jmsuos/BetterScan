@@ -349,7 +349,7 @@
                                     </LinearGradientBrush>
                                 </Border.Background>
                                 <Border.RenderTransform>
-                                    <TranslateTransform x:Name="RunnerShift" X="-180" />
+                                    <TranslateTransform X="-180" />
                                 </Border.RenderTransform>
                             </Border>
                         </Grid>
@@ -361,7 +361,7 @@
                             <Trigger.EnterActions>
                                 <BeginStoryboard x:Name="RunStoryboard">
                                     <Storyboard RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="RunnerShift" Storyboard.TargetProperty="X"
+                                        <DoubleAnimation Storyboard.TargetName="Runner" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
                                                          From="-180" To="1400" Duration="0:0:1.8" />
                                     </Storyboard>
                                 </BeginStoryboard>
@@ -561,21 +561,22 @@
                     </LinearGradientBrush>
                 </Path.Fill>
                 <Path.RenderTransform>
-                    <RotateTransform x:Name="Sweep" CenterX="38" CenterY="38" />
+                    <RotateTransform CenterX="38" CenterY="38" />
                 </Path.RenderTransform>
+                <!-- Trigger op het element zelf: geen naam-lookup in de template-namescope nodig -->
+                <Path.Triggers>
+                    <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                        <BeginStoryboard>
+                            <Storyboard RepeatBehavior="Forever">
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:2.2" />
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </Path.Triggers>
             </Path>
             <Ellipse Width="5" Height="5" Fill="{StaticResource Accent2}" Margin="48,20,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Effect="{StaticResource SoftGlow}" />
             <Ellipse Width="4" Height="4" Fill="{StaticResource Accent}" Margin="20,50,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" />
             <Ellipse Width="6" Height="6" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" Effect="{StaticResource Glow}" />
         </Grid>
-        <ControlTemplate.Triggers>
-            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
-                <BeginStoryboard>
-                    <Storyboard RepeatBehavior="Forever">
-                        <DoubleAnimation Storyboard.TargetName="Sweep" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:2.2" />
-                    </Storyboard>
-                </BeginStoryboard>
-            </EventTrigger>
-        </ControlTemplate.Triggers>
     </ControlTemplate>
 </ResourceDictionary>
